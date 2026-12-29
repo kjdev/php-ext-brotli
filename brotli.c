@@ -160,6 +160,7 @@ static zend_function_entry brotli_functions[] = {
 };
 
 static const size_t PHP_BROTLI_BUFFER_SIZE = 1 << 19;
+static const size_t PHP_BROTLI_DECODE_BUFFER_SIZE = 1 << 18;
 
 struct _php_brotli_context {
     BrotliEncoderState *encoder;
@@ -1839,7 +1840,7 @@ static ZEND_FUNCTION(brotli_uncompress)
 
     ctx.available_in = in_size;
     ctx.next_in = (const uint8_t *)in;
-    size_t buffer_size = PHP_BROTLI_BUFFER_SIZE;
+    size_t buffer_size = PHP_BROTLI_DECODE_BUFFER_SIZE;
     uint8_t *buffer = (uint8_t *)emalloc(buffer_size);
     BrotliDecoderResult result = BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT;
     while (result == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT) {
@@ -1937,7 +1938,7 @@ static ZEND_FUNCTION(brotli_uncompress_add)
         RETURN_EMPTY_STRING();
     }
 
-    buffer_size = PHP_BROTLI_BUFFER_SIZE;
+    buffer_size = PHP_BROTLI_DECODE_BUFFER_SIZE;
     uint8_t *buffer = (uint8_t *)emalloc(buffer_size);
 
     ctx->next_in = (const uint8_t *)in_buf;
