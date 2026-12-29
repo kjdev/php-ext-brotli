@@ -4,11 +4,9 @@ compress.brotli streams read with chunk size exceeding internal buffer
 <?php
 $file = dirname(__FILE__) . '/streams_007.out';
 
-// PHP_BROTLI_BUFFER_SIZE is 1 << 19 (524288). Use a payload that does not
-// compress (so the on-disk size also exceeds the internal buffer) and a read
-// chunk larger than that, exercising the NEEDS_MORE_INPUT path with
-// count > PHP_BROTLI_BUFFER_SIZE.
-$chunk = 1024 * 1024; // 1 MiB > 524288
+// Use incompressible data and a read chunk larger than the internal
+// buffer to exercise NEEDS_MORE_INPUT across multiple refills.
+$chunk = 1024 * 1024;
 $data = random_bytes(1024 * 1024); // uncompressible payload
 var_dump(strlen($data) > 524288);
 
