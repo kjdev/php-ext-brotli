@@ -173,6 +173,7 @@
    <file name="tests/ob_009.phpt" role="test" />
    <file name="tests/ob_010.phpt" role="test" />
    <file name="tests/ob_011.phpt" role="test" />
+   <file name="tests/ob_012.phpt" role="test" />
    <file name="tests/ob_dcb_001.phpt" role="test" />
    <file name="tests/ob_dcb_002.phpt" role="test" />
    <file name="tests/ob_dcb_003.phpt" role="test" />

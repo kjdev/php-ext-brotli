@@ -11,6 +11,7 @@
 #include <ext/standard/file.h>
 #include <ext/standard/info.h>
 #include <zend_smart_str.h>
+#include <Zend/zend_smart_string.h>
 #if defined(HAVE_APCU_SUPPORT)
 #include <ext/standard/php_var.h>
 #include <ext/apcu/apc_serializer.h>
@@ -172,7 +173,7 @@ struct _php_brotli_context {
     const uint8_t *next_in;
     size_t available_out;
     uint8_t *next_out;
-    uint8_t *output;
+    smart_string output;
     zend_object std;
 };
 
@@ -188,7 +189,7 @@ static void php_brotli_context_init(php_brotli_context *ctx)
     ctx->next_in = NULL;
     ctx->available_out = 0;
     ctx->next_out = NULL;
-    ctx->output = NULL;
+    memset(&ctx->output, 0, sizeof(ctx->output));
 }
 
 static int php_brotli_context_create_encoder_ex(php_brotli_context *ctx,
@@ -337,10 +338,7 @@ static void php_brotli_context_close(php_brotli_context *ctx)
     }
 #endif
 
-    if (ctx->output) {
-        efree(ctx->output);
-        ctx->output = NULL;
-    }
+    smart_string_free(&ctx->output);
 
     ctx->available_in = 0;
     ctx->next_in = NULL;
@@ -625,73 +623,56 @@ static int php_brotli_output_handler(void **handler_context,
             return FAILURE;
         }
 
-        if (output_context->in.used) {
-            size_t size
-                = BrotliEncoderMaxCompressedSize(output_context->in.used);
-            if (!ctx->output) {
-                ctx->output = (uint8_t *)emalloc(size);
-                ctx->available_out = size;
-            } else {
-                ctx->available_out += size;
-                ctx->output = (uint8_t *)erealloc(ctx->output,
-                                                  ctx->available_out);
+        BrotliEncoderOperation op =
+            (output_context->op & PHP_OUTPUT_HANDLER_FINAL)
+            ? BROTLI_OPERATION_FINISH : BROTLI_OPERATION_PROCESS;
+
+        if (!ctx->output.len
+            && (BROTLI_G(compression_coding) & PHP_BROTLI_ENCODING_DCB)) {
+            smart_string_appendl(&ctx->output, "\xff" "DCB", 4);
+            smart_string_appendl(&ctx->output, (const char *)ctx->dict_digest, 32);
+        }
+
+        ctx->available_in = output_context->in.used;
+        ctx->next_in = (const uint8_t *)output_context->in.data;
+        do {
+            ctx->available_out = 0;
+            ctx->next_out = NULL;
+            if (!BrotliEncoderCompressStream(ctx->encoder, op,
+                                             &ctx->available_in, &ctx->next_in,
+                                             &ctx->available_out, &ctx->next_out,
+                                             NULL)) {
+                php_brotli_context_close(ctx);
+                return FAILURE;
             }
-
-            ctx->next_out = ctx->output;
-
-            // append input
-            ctx->available_in = output_context->in.used;
-            ctx->next_in = (uint8_t *)output_context->in.data;
-        } else {
-            ctx->available_in = 0;
-            ctx->next_in = NULL;
-        }
-
-        if (!BrotliEncoderCompressStream(ctx->encoder,
-                                         (output_context->op
-                                          & PHP_OUTPUT_HANDLER_FINAL)
-                                         ? BROTLI_OPERATION_FINISH
-                                         : BROTLI_OPERATION_PROCESS,
-                                         &ctx->available_in,
-                                         &ctx->next_in,
-                                         &ctx->available_out,
-                                         &ctx->next_out,
-                                         NULL)) {
-            php_brotli_context_close(ctx);
-            return FAILURE;
-        }
+            size_t size = 0;
+            const uint8_t *data = BrotliEncoderTakeOutput(ctx->encoder, &size);
+            if (size) {
+                smart_string_appendl(&ctx->output, (const char *)data, size);
+            }
+        } while (ctx->available_in || BrotliEncoderHasMoreOutput(ctx->encoder)
+                 || (op == BROTLI_OPERATION_FINISH
+                     && !BrotliEncoderIsFinished(ctx->encoder)));
 
         if (output_context->op & PHP_OUTPUT_HANDLER_FINAL) {
-            uint8_t *data;
-            size_t size = (size_t)(ctx->next_out - ctx->output);
-
             if (BROTLI_G(compression_coding) & PHP_BROTLI_ENCODING_DCB) {
-                // \xFF + DCB + dictionary-sha256 + compress-data
-                data = (uint8_t *)emalloc(size + 36);
-                memcpy(data, "\xff", 1);
-                memcpy(data + 1, "DCB", 3);
-                memcpy(data + 4, ctx->dict_digest, 32);
-                memcpy(data + 36, ctx->output, size);
-                size += 36;
-
                 sapi_add_header_ex(ZEND_STRL("Content-Encoding: dcb"),
                                    1, 1);
                 sapi_add_header_ex(ZEND_STRL("Vary: Accept-Encoding, "
                                              "Available-Dictionary"),
                                    1, 0);
             } else {
-                data = (uint8_t *)emalloc(size);
-                memcpy(data, ctx->output, size);
-
                 sapi_add_header_ex(ZEND_STRL("Content-Encoding: br"),
                                    1, 1);
                 sapi_add_header_ex(ZEND_STRL("Vary: Accept-Encoding"),
                                    1, 0);
             }
 
-            output_context->out.data = data;
-            output_context->out.used = size;
+            /* Transfer ownership of the accumulated response to PHP. */
+            output_context->out.data = ctx->output.c;
+            output_context->out.used = ctx->output.len;
             output_context->out.free = 1;
+            ctx->output.c = NULL;
 
             php_brotli_context_close(ctx);
         }
