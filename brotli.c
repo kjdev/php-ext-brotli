@@ -896,6 +896,8 @@ static void php_brotli_init_globals(zend_brotli_globals *brotli_globals)
     brotli_globals->output_compression_exclude_types = NULL;
 }
 
+static const size_t PHP_BROTLI_STREAM_BUFFER_SIZE = 1 << 18;
+
 typedef struct _php_brotli_stream_data {
     php_brotli_context ctx;
     BrotliDecoderResult result;
@@ -958,7 +960,7 @@ static ssize_t php_brotli_decompress_read(php_stream *stream,
 
     /* input */
     if (!self->input_buf) {
-        self->input_buf = emalloc(PHP_BROTLI_BUFFER_SIZE);
+        self->input_buf = emalloc(PHP_BROTLI_STREAM_BUFFER_SIZE);
     }
 
     if (self->result == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT) {
@@ -971,7 +973,7 @@ static ssize_t php_brotli_decompress_read(php_stream *stream,
 #endif
         }
         self->ctx.available_in = php_stream_read(self->stream, self->input_buf,
-                                                 PHP_BROTLI_BUFFER_SIZE);
+                                                 PHP_BROTLI_STREAM_BUFFER_SIZE);
         if (!self->ctx.available_in) {
 #if PHP_VERSION_ID < 70400
             return 0;
@@ -1010,7 +1012,7 @@ static ssize_t php_brotli_decompress_read(php_stream *stream,
             }
             self->ctx.available_in = php_stream_read(self->stream,
                                                      self->input_buf,
-                                                     PHP_BROTLI_BUFFER_SIZE);
+                                                     PHP_BROTLI_STREAM_BUFFER_SIZE);
             self->ctx.next_in = self->input_buf;
         } else {
             /* decoder error */
@@ -1036,11 +1038,9 @@ static int php_brotli_compress_close(php_stream *stream,
     const uint8_t *next_in = NULL;
     size_t available_in = 0;
 
-    uint8_t *output = (uint8_t *)emalloc(PHP_BROTLI_BUFFER_SIZE);
-
     while (!BrotliEncoderIsFinished(self->ctx.encoder)) {
-        uint8_t *next_out = output;
-        size_t available_out = PHP_BROTLI_BUFFER_SIZE;
+        uint8_t *next_out = NULL;
+        size_t available_out = 0;
         if (BrotliEncoderCompressStream(self->ctx.encoder,
                                         BROTLI_OPERATION_FINISH,
                                         &available_in,
@@ -1048,7 +1048,9 @@ static int php_brotli_compress_close(php_stream *stream,
                                         &available_out,
                                         &next_out,
                                         0)) {
-            size_t out_size = (size_t)(next_out - output);
+            size_t out_size = PHP_BROTLI_STREAM_BUFFER_SIZE;
+            const uint8_t *output
+                = BrotliEncoderTakeOutput(self->ctx.encoder, &out_size);
             if (out_size
                 && (size_t) php_stream_write(self->stream, output, out_size)
                    != out_size) {
@@ -1062,8 +1064,6 @@ static int php_brotli_compress_close(php_stream *stream,
             break;
         }
     }
-
-    efree(output);
 
     if (close_handle) {
         if (self->stream) {
@@ -1100,11 +1100,9 @@ static ssize_t php_brotli_compress_write(php_stream *stream,
     size_t available_in = count;
     const uint8_t *next_in = (uint8_t *)buf;
 
-    uint8_t *output = (uint8_t *)emalloc(PHP_BROTLI_BUFFER_SIZE);
-
-    while (available_in) {
-        size_t available_out = PHP_BROTLI_BUFFER_SIZE;
-        uint8_t *next_out = output;
+    while (available_in || BrotliEncoderHasMoreOutput(self->ctx.encoder)) {
+        size_t available_out = 0;
+        uint8_t *next_out = NULL;
 
         if (BrotliEncoderCompressStream(self->ctx.encoder,
                                         BROTLI_OPERATION_PROCESS,
@@ -1113,27 +1111,25 @@ static ssize_t php_brotli_compress_write(php_stream *stream,
                                         &available_out,
                                         &next_out,
                                         0)) {
-            size_t out_size = (size_t)(next_out - output);
+            size_t out_size = PHP_BROTLI_STREAM_BUFFER_SIZE;
+            const uint8_t *output
+                = BrotliEncoderTakeOutput(self->ctx.encoder, &out_size);
             if (out_size
                 && (size_t) php_stream_write(self->stream, output, out_size)
                    != out_size) {
 #if PHP_VERSION_ID >= 70400
-                efree(output);
                 return -1;
 #endif
             }
         } else {
             php_error_docref(NULL, E_WARNING, "brotli: failed to compression");
 #if PHP_VERSION_ID >= 70400
-            efree(output);
             return -1;
 #endif
         }
     }
 
     ret += count;
-
-    efree(output);
 
     return ret;
 }
