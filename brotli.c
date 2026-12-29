@@ -1712,7 +1712,6 @@ static ZEND_FUNCTION(brotli_compress_init)
 static ZEND_FUNCTION(brotli_compress_add)
 {
     php_brotli_context *ctx;
-    size_t buffer_size, buffer_used;
     zend_long mode = BROTLI_OPERATION_FLUSH;
 #if PHP_VERSION_ID >= 80000
     zend_object *obj;
@@ -1757,16 +1756,14 @@ static ZEND_FUNCTION(brotli_compress_add)
         RETURN_FALSE;
     }
 
-    buffer_size = BrotliEncoderMaxCompressedSize(in_size);
-    buffer_size = (buffer_size < 64) ? 64 : buffer_size;
-    uint8_t *buffer = (uint8_t *)emalloc(buffer_size);
-
     ctx->next_in = in_buf;
     ctx->available_in = in_size;
 
-    while (ctx->available_in || BrotliEncoderHasMoreOutput(ctx->encoder)) {
-        ctx->available_out = buffer_size;
-        ctx->next_out = buffer;
+    while (ctx->available_in || BrotliEncoderHasMoreOutput(ctx->encoder)
+           || (mode == BROTLI_OPERATION_FINISH
+               && !BrotliEncoderIsFinished(ctx->encoder))) {
+        ctx->available_out = 0;
+        ctx->next_out = NULL;
         if (BrotliEncoderCompressStream(ctx->encoder,
                                         mode,
                                         &ctx->available_in,
@@ -1774,12 +1771,13 @@ static ZEND_FUNCTION(brotli_compress_add)
                                         &ctx->available_out,
                                         &ctx->next_out,
                                         0)) {
-            buffer_used = (size_t)(ctx->next_out - buffer);
+            size_t buffer_used = 0;
+            const uint8_t *buffer
+                = BrotliEncoderTakeOutput(ctx->encoder, &buffer_used);
             if (buffer_used) {
                 smart_str_appendl(&out, buffer, buffer_used);
             }
         } else {
-            efree(buffer);
             smart_str_free(&out);
             php_error_docref(NULL, E_WARNING,
                              "failed to incremental compress");
@@ -1787,34 +1785,7 @@ static ZEND_FUNCTION(brotli_compress_add)
         }
     }
 
-    if (mode == BROTLI_OPERATION_FINISH) {
-        while (!BrotliEncoderIsFinished(ctx->encoder)) {
-            ctx->available_out = buffer_size;
-            ctx->next_out = buffer;
-            if (BrotliEncoderCompressStream(ctx->encoder,
-                                            BROTLI_OPERATION_FINISH,
-                                            &ctx->available_in,
-                                            &ctx->next_in,
-                                            &ctx->available_out,
-                                            &ctx->next_out,
-                                            0)) {
-                buffer_used = (size_t)(ctx->next_out - buffer);
-                if (buffer_used) {
-                    smart_str_appendl(&out, buffer, buffer_used);
-                }
-            } else {
-                efree(buffer);
-                smart_str_free(&out);
-                php_error_docref(NULL, E_WARNING,
-                                 "failed to incremental compress");
-                RETURN_FALSE;
-            }
-        }
-    }
-
     RETVAL_STR(smart_str_extract(&out));
-
-    efree(buffer);
 }
 
 static ZEND_FUNCTION(brotli_uncompress)

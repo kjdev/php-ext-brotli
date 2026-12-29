@@ -157,6 +157,7 @@
    <file name="tests/incremental_compress_add_alias.phpt" role="test" />
    <file name="tests/incremental_compress_add_args.phpt" role="test" />
    <file name="tests/incremental_compress_add_basic.phpt" role="test" />
+   <file name="tests/incremental_compress_add_large.phpt" role="test" />
    <file name="tests/incremental_uncompress_add_alias.phpt" role="test" />
    <file name="tests/incremental_uncompress_add_basic.phpt" role="test" />
    <file name="tests/info.phpt" role="test" />
