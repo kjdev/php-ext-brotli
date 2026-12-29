@@ -24,6 +24,14 @@ var_dump(fclose($fp));
 var_dump(strlen($out) === strlen($data));
 var_dump($out === $data);
 
+// Exercise output produced during writes as well as on close.
+$ctx = stream_context_create(array('brotli' => array('level' => 1)));
+$dst = fopen('compress.brotli://' . $file, 'wb', false, $ctx);
+stream_set_chunk_size($dst, $chunk);
+var_dump(fwrite($dst, $data) === strlen($data));
+var_dump(fclose($dst));
+var_dump(brotli_uncompress(file_get_contents($file)) === $data);
+
 @unlink($file);
 ?>
 ===DONE===
@@ -34,6 +42,9 @@ bool(true)
 bool(true)
 bool(true)
 Decompress
+bool(true)
+bool(true)
+bool(true)
 bool(true)
 bool(true)
 bool(true)
