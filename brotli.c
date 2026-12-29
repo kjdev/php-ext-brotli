@@ -2026,7 +2026,7 @@ static int APC_UNSERIALIZER_NAME(brotli)(APC_UNSERIALIZER_ARGS)
     size_t available_in = buf_len;
     size_t available_out, used_out;
     smart_str out = {NULL, 0};
-    uint8_t *var, *next_out;
+    uint8_t *next_out;
     BrotliDecoderResult res = BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT;
     BrotliDecoderState *state;
 
@@ -2036,24 +2036,22 @@ static int APC_UNSERIALIZER_NAME(brotli)(APC_UNSERIALIZER_ARGS)
         return 0;
     }
 
-    var = (uint8_t*) emalloc(PHP_BROTLI_BUFFER_SIZE);
-
     while (res == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT) {
-        available_out = PHP_BROTLI_BUFFER_SIZE;
-        next_out = var;
+        available_out = 0;
+        next_out = NULL;
         res = BrotliDecoderDecompressStream(state, &available_in, &next_in,
                                             &available_out, &next_out,
                                             0);
-        used_out = PHP_BROTLI_BUFFER_SIZE - available_out;
+        used_out = 0;
+        const uint8_t *var = BrotliDecoderTakeOutput(state, &used_out);
         if (used_out != 0) {
             smart_str_appendl(&out, var, used_out);
         }
     }
 
     BrotliDecoderDestroyInstance(state);
-    efree(var);
 
-    if (ZSTR_LEN(out.s) <= 0) {
+    if (res != BROTLI_DECODER_RESULT_SUCCESS || !out.s || !ZSTR_LEN(out.s)) {
         smart_str_free(&out);
         ZVAL_NULL(value);
         return 0;
