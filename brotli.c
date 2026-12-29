@@ -1651,31 +1651,23 @@ static ZEND_FUNCTION(brotli_compress)
         RETURN_FALSE;
     }
 
-    uint8_t *buffer;
-    const size_t max_buffer_size = 1 << 18;
-    size_t buffer_size = BrotliEncoderMaxCompressedSize(in_size);
-    if (buffer_size > max_buffer_size) {
-        buffer_size = max_buffer_size;
-    }
-    buffer_size = (buffer_size < 64) ? 64 : buffer_size;
-    buffer = (uint8_t *)emalloc(buffer_size);
-
     ctx.next_in = (const uint8_t *)in;
     ctx.available_in = in_size;
     smart_str out = {0};
     while (!BrotliEncoderIsFinished(ctx.encoder)) {
-        ctx.available_out = buffer_size;
-        ctx.next_out = buffer;
+        ctx.available_out = 0;
+        ctx.next_out = NULL;
         if (BrotliEncoderCompressStream(ctx.encoder, BROTLI_OPERATION_FINISH,
                                         &ctx.available_in, &ctx.next_in,
                                         &ctx.available_out, &ctx.next_out,
                                         0)) {
-            size_t used_out = (size_t)(ctx.next_out - buffer);
+            size_t used_out = 0;
+            const uint8_t *buffer
+                = BrotliEncoderTakeOutput(ctx.encoder, &used_out);
             if (used_out) {
                 smart_str_appendl(&out, buffer, used_out);
             }
         } else {
-            efree(buffer);
             smart_str_free(&out);
             php_error_docref(NULL, E_WARNING, "failed to compress");
             php_brotli_context_close(&ctx);
@@ -1686,8 +1678,6 @@ static ZEND_FUNCTION(brotli_compress)
     php_brotli_context_close(&ctx);
 
     RETVAL_STR(smart_str_extract(&out));
-
-    efree(buffer);
 }
 
 static ZEND_FUNCTION(brotli_compress_init)
