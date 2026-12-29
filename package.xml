@@ -144,6 +144,7 @@
    <file name="tests/compatibility.phpt" role="test" />
    <file name="tests/compress_add.phpt" role="test" />
    <file name="tests/compress_args.phpt" role="test" />
+   <file name="tests/compress_large_output.phpt" role="test" />
    <file name="tests/dictionary_args.phpt" role="test" />
    <file name="tests/dictionary_basic.phpt" role="test" />
    <file name="tests/dictionary_incremental.phpt" role="test" />
