@@ -91,6 +91,12 @@ $b = getEntrySize('size_test');
 if ($a !== null && $b !== null && $b < $a) {
   echo "SMALLER\n";
 }
+
+// Force the decoder to return more than one window of serialized data.
+ini_set('brotli.apcu_compression_level', 1);
+$large = [str_repeat("abc\0", 1048577)];
+var_dump(apcu_store('large', $large));
+var_dump(apcu_fetch('large') === $large);
 ?>
 --EXPECTF--
 brotli
@@ -131,3 +137,5 @@ array(2) {
 }
 SAME
 SMALLER
+bool(true)
+bool(true)
