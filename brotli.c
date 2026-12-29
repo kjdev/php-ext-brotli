@@ -1839,26 +1839,25 @@ static ZEND_FUNCTION(brotli_uncompress)
 
     ctx.available_in = in_size;
     ctx.next_in = (const uint8_t *)in;
-    size_t buffer_size = PHP_BROTLI_BUFFER_SIZE;
-    uint8_t *buffer = (uint8_t *)emalloc(buffer_size);
     BrotliDecoderResult result = BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT;
     while (result == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT) {
-        ctx.available_out = buffer_size;
-        ctx.next_out = buffer;
+        ctx.available_out = 0;
+        ctx.next_out = NULL;
         result = BrotliDecoderDecompressStream(ctx.decoder,
                                                &ctx.available_in,
                                                &ctx.next_in,
                                                &ctx.available_out,
                                                &ctx.next_out,
                                                0);
-        size_t used_out = (size_t)(buffer_size - ctx.available_out);
+        size_t used_out = 0;
+        const uint8_t *buffer
+            = BrotliDecoderTakeOutput(ctx.decoder, &used_out);
         if (used_out != 0) {
             smart_str_appendl(&out, buffer, used_out);
         }
     }
 
     php_brotli_context_close(&ctx);
-    efree(buffer);
 
     if (result != BROTLI_DECODER_RESULT_SUCCESS) {
         php_error_docref(NULL, E_WARNING, "failed to uncompress");
