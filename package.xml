@@ -195,6 +195,7 @@
    <file name="tests/streams_005.phpt" role="test" />
    <file name="tests/streams_006.phpt" role="test" />
    <file name="tests/streams_007.phpt" role="test" />
+   <file name="tests/streams_read_partial.phpt" role="test" />
    <file name="tests/files/dictionary_ob.br" role="test" />
    <file name="tests/files/ob_008.br" role="test" />
    <file name="tests/files/ob_011.br" role="test" />

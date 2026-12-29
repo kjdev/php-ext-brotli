@@ -983,24 +983,19 @@ static ssize_t php_brotli_decompress_read(php_stream *stream,
     }
 
     /* output */
-    uint8_t *output = (uint8_t *)emalloc(count);
-    self->ctx.available_out = count;
-    self->ctx.next_out = output;
+    size_t available_out = count;
+    uint8_t *next_out = (uint8_t *)buf;
 
     while (1) {
         self->result = BrotliDecoderDecompressStream(self->ctx.decoder,
                                                      &self->ctx.available_in,
                                                      &self->ctx.next_in,
-                                                     &self->ctx.available_out,
-                                                     &self->ctx.next_out,
+                                                     &available_out,
+                                                     &next_out,
                                                      0);
         if (self->result == BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT
             || self->result == BROTLI_DECODER_RESULT_SUCCESS) {
-            size_t out_size = (size_t)(self->ctx.next_out - output);
-            if (out_size) {
-                memcpy(buf, output, out_size);
-                ret += out_size;
-            }
+            ret = count - available_out;
             break;
         } else if (self->result == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT) {
             /* more input */
@@ -1017,8 +1012,6 @@ static ssize_t php_brotli_decompress_read(php_stream *stream,
             break;
         }
     }
-
-    efree(output);
 
     return ret;
 }
