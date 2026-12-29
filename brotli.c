@@ -1652,8 +1652,11 @@ static ZEND_FUNCTION(brotli_compress)
     }
 
     uint8_t *buffer;
-    size_t buffer_size;
-    buffer_size = BrotliEncoderMaxCompressedSize(in_size);
+    const size_t max_buffer_size = 1 << 18;
+    size_t buffer_size = BrotliEncoderMaxCompressedSize(in_size);
+    if (buffer_size > max_buffer_size) {
+        buffer_size = max_buffer_size;
+    }
     buffer_size = (buffer_size < 64) ? 64 : buffer_size;
     buffer = (uint8_t *)emalloc(buffer_size);
 
