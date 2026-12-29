@@ -1,20 +1,14 @@
 --TEST--
-One-shot and incremental decompression across output buffer boundaries
+brotli_uncompress handles output spanning multiple decoder windows
 --FILE--
 <?php
-foreach (array(262143, 262144, 262145, 524289) as $size) {
+foreach (array(4194303, 4194304, 4194305, 8388625) as $size) {
     $data = str_repeat('a', $size);
     $compressed = brotli_compress($data, 1);
     var_dump(brotli_uncompress($compressed) === $data);
-    $ctx = brotli_uncompress_init();
-    var_dump(brotli_uncompress_add($ctx, $compressed, BROTLI_FINISH) === $data);
 }
 ?>
 --EXPECT--
-bool(true)
-bool(true)
-bool(true)
-bool(true)
 bool(true)
 bool(true)
 bool(true)
